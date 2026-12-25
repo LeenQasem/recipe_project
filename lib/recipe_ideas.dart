@@ -13,7 +13,6 @@ class RecipeIdeasPage extends StatefulWidget {
 
   final ValueChanged<int>? onTabSelected;
   final VoidCallback? onProfilePressed;
-  // Use sample kitchen items only when running the separate preview.
   final List<String>? previewIngredients;
 
   @override
@@ -78,7 +77,7 @@ class _RecipeIdeasPageState extends State<RecipeIdeasPage> {
     }
   }
 
-  // Read only available food that has not expired.
+
   List<String> availableIngredients(
       List<QueryDocumentSnapshot<Map<String, dynamic>>> documents) {
     List<String> names = [];
