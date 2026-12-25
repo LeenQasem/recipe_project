@@ -1,20 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
+import 'kitchen.dart';
 
-void main() {
-  runApp(const MainApp());
+void main() async {
+  // Initialize Flutter
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Connect to our Firebase project
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  runApp(const MyApp());
 }
 
-class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: Text('Hello World!'),
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        fontFamily: 'Tinos',
+        scaffoldBackgroundColor: Color(0xffF6F6EE),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Color(0xff183E2F),
+          primary: Color(0xff183E2F),
         ),
       ),
+
+      // Kitchen is accessed after login in the final project
+      home: KitchenPage(),
     );
   }
 }
