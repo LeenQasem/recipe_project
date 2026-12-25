@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'add_food_item.dart';
 import 'item_actions.dart';
-
+// Manages and displays the kitchen inventory.
 class KitchenPage extends StatefulWidget {
   const KitchenPage({super.key});
 
