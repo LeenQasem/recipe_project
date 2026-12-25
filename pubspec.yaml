@@ -1,19 +1,44 @@
-name: recipe_project
+name: projectt
 description: "A new Flutter project."
+
 publish_to: 'none'
-version: 0.1.0
+
+version: 1.0.0+1
 
 environment:
-  sdk: ^3.8.1
+  sdk: ^3.13.5
+
 
 dependencies:
   flutter:
     sdk: flutter
 
+  cupertino_icons: ^1.0.8
+  firebase_core: ^5.3.0
+  cloud_firestore: ^7.3.0
+  firebase_auth: ^7.2.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^5.0.0
+
+
+  flutter_lints: ^6.0.0
+
 
 flutter:
+
   uses-material-design: true
+
+
+  fonts:
+    - family: Tinos
+      fonts:
+        - asset: fonts/Tinos-Regular.ttf
+        - asset: fonts/Tinos-Bold.ttf
+          weight: 700
+        - asset: fonts/Tinos-Italic.ttf
+          style: italic
+        - asset: fonts/Tinos-BoldItalic.ttf
+          weight: 700
+          style: italic
