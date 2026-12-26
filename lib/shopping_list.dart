@@ -3,43 +3,30 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class ShoppingListPage extends StatefulWidget {
-  const ShoppingListPage({
-    super.key,
-    this.onTabSelected,
-    this.onProfilePressed,
-  });
-
-  final ValueChanged<int>? onTabSelected;
-  final VoidCallback? onProfilePressed;
+  const ShoppingListPage({super.key});
 
   @override
   State<ShoppingListPage> createState() => _ShoppingListPageState();
 }
 
 class _ShoppingListPageState extends State<ShoppingListPage> {
-  final TextEditingController itemController = TextEditingController();
-  final GlobalKey<FormState> formKey = GlobalKey<FormState>();
-  late final CollectionReference<Map<String, dynamic>>? shoppingItems;
-  Stream<QuerySnapshot<Map<String, dynamic>>>? shoppingStream;
+
+  // Controller used to read the grocery name
+  TextEditingController itemController = TextEditingController();
+
+  // Access the currently logged-in user's document
+  final user = FirebaseFirestore.instance
+      .collection('users')
+      .doc(FirebaseAuth.instance.currentUser!.uid);
+
+  late final shoppingItems = user.collection('shoppingItems');
+
+  // NEW: Display items according to their creation date
+  late final shoppingStream =
+  shoppingItems.orderBy('createdAt').snapshots();
+
+  String errorMessage = '';
   bool isAdding = false;
-
-  final Color forest = const Color(0xff183E2F);
-  final Color cream = const Color(0xffF6F6EE);
-  final Color lime = const Color(0xffCFE69E);
-  final Color itemColor = const Color(0xffFFF8E7);
-
-  @override
-  void initState() {
-    super.initState();
-    User? user = FirebaseAuth.instance.currentUser;
-    shoppingItems = user == null
-        ? null
-        : FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .collection('shoppingItems');
-    shoppingStream = shoppingItems?.orderBy('createdAt').snapshots();
-  }
 
   @override
   void dispose() {
@@ -47,33 +34,53 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     super.dispose();
   }
 
+  // Display an error when a Firebase operation fails
   void showError(String message) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Color(0xffA3382A),
+      ),
     );
   }
 
-  // CREATE: Save a new grocery item.
-  Future<void> addItem() async {
-    if (isAdding || shoppingItems == null) return;
-    if (!formKey.currentState!.validate()) return;
-
+  // CREATE: Add a new grocery item
+  void addItem() async {
     String name = itemController.text.trim();
+
+    // Prevent adding empty items
+    if (name.isEmpty) {
+      setState(() {
+        errorMessage = 'Please enter a grocery item.';
+      });
+      return;
+    }
+
+    // Prevent adding the same input twice while saving
+    if (isAdding) return;
+
     setState(() {
       isAdding = true;
+      errorMessage = '';
     });
+
     try {
-      await shoppingItems!.add({
+      await shoppingItems.add({
         'name': name,
         'isPurchased': false,
+
+        // NEW: Store the current Firebase server time
         'createdAt': FieldValue.serverTimestamp(),
         'purchasedAt': null,
       });
+
       if (!mounted) return;
       itemController.clear();
+
     } catch (e) {
-      showError('Could not add the grocery item.');
+      showError('Could not add the item.');
     } finally {
       if (mounted) {
         setState(() {
@@ -83,64 +90,70 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
     }
   }
 
-  // UPDATE: Check or uncheck a grocery item.
-  Future<void> updateItem(String id, bool purchased) async {
+  //  Change the checkbox status
+  void updateItem(String id, String name, bool purchased) async {
     try {
-      await shoppingItems!.doc(id).update({
+      await shoppingItems.doc(id).update({
         'isPurchased': purchased,
-        'purchasedAt': purchased ? FieldValue.serverTimestamp() : null,
+        'purchasedAt': purchased
+            ? FieldValue.serverTimestamp()
+            : null,
       });
     } catch (e) {
-      showError('Could not update the grocery item.');
+      showError('Could not update the item.');
     }
   }
 
-  // DELETE: Remove the selected grocery item.
-  Future<void> deleteItem(String id) async {
+  // DELETE: Remove the selected grocery item
+  void deleteItem(String id) async {
     try {
-      await shoppingItems!.doc(id).delete();
+      await shoppingItems.doc(id).delete();
     } catch (e) {
-      showError('Could not delete the grocery item.');
+      showError('Could not delete the item.');
     }
   }
 
-  Widget shoppingRow(QueryDocumentSnapshot<Map<String, dynamic>> document) {
-    Map<String, dynamic> item = document.data();
+  // Reuse the same design for purchased and unpurchased items
+  Widget shoppingRow(Map<String, dynamic> item) {
     bool purchased = item['isPurchased'] == true;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+      margin: EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: itemColor,
+        color: purchased ? Colors.white : Color(0xffFEF1CE),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
-        children: [
-          Checkbox(
-            value: purchased,
-            activeColor: forest,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(5),
-            ),
-            onChanged: (value) {
-              if (value != null) updateItem(document.id, value);
-            },
+
+      child: ListTile(
+        // Check or uncheck the item
+        leading: Checkbox(
+          value: purchased,
+          activeColor: Color(0xff183E2F),
+          onChanged: (value) {
+            updateItem(item['id'], item['name'], value!);
+          },
+        ),
+
+        title: Text(
+          item['name'],
+          style: TextStyle(
+            fontSize: 19,
+            color: Color(0xff183E2F),
+
+            // Cross out purchased items
+            decoration: purchased
+                ? TextDecoration.lineThrough
+                : TextDecoration.none,
           ),
-          Expanded(
-            child: Text(
-              item['name'] as String? ?? '',
-              style: TextStyle(fontSize: 20, color: forest),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Delete item',
-            icon: Icon(Icons.close, color: forest),
-            onPressed: () {
-              deleteItem(document.id);
-            },
-          ),
-        ],
+        ),
+
+        // Remove the selected item
+        trailing: IconButton(
+          icon: Icon(Icons.close, color: Color(0xff183E2F)),
+          onPressed: () {
+            deleteItem(item['id']);
+          },
+        ),
       ),
     );
   }
@@ -148,10 +161,12 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: cream,
+      backgroundColor: Color(0xffF6F6EE),
+
+      // Same header as Kitchen
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: forest,
+        backgroundColor: Color(0xff183E2F),
         toolbarHeight: 75,
         title: Row(
           children: [
@@ -160,20 +175,17 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
               height: 40,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: lime,
+                color: Color(0xffCFE69E),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(
-                'P',
-                style: TextStyle(
-                  fontSize: 29,
-                  fontWeight: FontWeight.bold,
-                  color: forest,
-                ),
+              child: Icon(
+                Icons.eco_rounded,
+                color: Color(0xff183E2F),
+                size: 29,
               ),
             ),
-            const SizedBox(width: 10),
-            const Text(
+            SizedBox(width: 10),
+            Text(
               'Pantrio',
               style: TextStyle(
                 fontSize: 28,
@@ -183,147 +195,165 @@ class _ShoppingListPageState extends State<ShoppingListPage> {
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: widget.onProfilePressed,
-            child: const Text(
-              'Profile',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
       ),
-      body: shoppingItems == null
-          ? const Center(child: Text('Please sign in to see your shopping list.'))
-          : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: shoppingStream,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(child: Text('Could not load shopping items.'));
-                }
-                if (!snapshot.hasData) {
-                  return Center(child: CircularProgressIndicator(color: forest));
-                }
 
-                // READ: Get all grocery items and count the purchased ones.
-                var documents = snapshot.data!.docs;
-                int purchasedCount = 0;
-                for (int i = 0; i < documents.length; i++) {
-                  if (documents[i].data()['isPurchased'] == true) {
-                    purchasedCount++;
-                  }
-                }
+      // READ: Automatically display shopping items from Firebase
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: shoppingStream,
+        builder: (context, snapshot) {
 
-                return Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Shopping list',
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.bold,
-                          color: forest,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        '$purchasedCount of ${documents.length} purchased.',
-                        style: const TextStyle(
-                          fontSize: 17,
-                          color: Color(0xff68766D),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Form(
-                        key: formKey,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: itemController,
-                                decoration: InputDecoration(
-                                  hintText: 'Grocery item',
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                ),
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return 'Enter a grocery item';
-                                  }
-                                  return null;
-                                },
-                                onFieldSubmitted: (_) => addItem(),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            ElevatedButton(
-                              onPressed: isAdding ? null : addItem,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: forest,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(80, 54),
-                                shape: const StadiumBorder(),
-                              ),
-                              child: const Text('Add', style: TextStyle(fontSize: 18)),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Expanded(
-                        child: documents.isEmpty
-                            ? const Center(child: Text('Your shopping list is empty.'))
-                            : ListView.builder(
-                                itemCount: documents.length,
-                                itemBuilder: (context, index) {
-                                  return shoppingRow(documents[index]);
-                                },
-                              ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-      // The shared app supplies navigation callbacks during integration.
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          color: Colors.white,
-          child: Row(
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('Could not load shopping items.'),
+            );
+          }
+
+          if (!snapshot.hasData) {
+            return Center(
+              child: CircularProgressIndicator(),
+            );
+          }
+
+          var documents = snapshot.data!.docs;
+
+          // Separate purchased and unpurchased items
+          List<Map<String, dynamic>> toBuy = [];
+          List<Map<String, dynamic>> purchased = [];
+
+          for (int i = 0; i < documents.length; i++) {
+            Map<String, dynamic> item = documents[i].data();
+
+            // Save the document ID for updating and deleting
+            item['id'] = documents[i].id;
+
+            if (item['isPurchased'] == true) {
+              purchased.add(item);
+            } else {
+              toBuy.add(item);
+            }
+          }
+
+          // Calculate the purchased fraction
+          double progress = 0;
+
+          if (documents.isNotEmpty) {
+            progress = purchased.length / documents.length;
+          }
+
+          return ListView(
+            padding: EdgeInsets.all(20),
             children: [
-              navigationItem('Home', 0),
-              navigationItem('Kitchen', 1),
-              navigationItem('Shopping', 2),
-              navigationItem('Recipes', 3),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+              Text(
+                'Shopping list',
+                style: TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xff183E2F),
+                ),
+              ),
+              SizedBox(height: 5),
 
-  Widget navigationItem(String label, int index) {
-    return Expanded(
-      child: TextButton(
-        onPressed: index == 2 || widget.onTabSelected == null
-            ? null
-            : () => widget.onTabSelected!(index),
-        style: TextButton.styleFrom(
-          backgroundColor: index == 2 ? lime : Colors.transparent,
-          foregroundColor: forest,
-          disabledForegroundColor: forest,
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
-          shape: const StadiumBorder(),
-        ),
-        child: Text(label, style: const TextStyle(fontSize: 14)),
+              Text(
+                '${purchased.length} of ${documents.length} purchased.',
+                style: TextStyle(
+                  fontSize: 17,
+                  color: Color(0xff68766D),
+                ),
+              ),
+              SizedBox(height: 15),
+
+              // NEW: Displays shopping progress from 0 to 1
+              LinearProgressIndicator(
+                value: progress,
+                minHeight: 8,
+                color: Color(0xff183E2F),
+                backgroundColor: Color(0xffE6E9DE),
+              ),
+              SizedBox(height: 25),
+
+              // Grocery input and Add button
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: itemController,
+                      enabled: !isAdding,
+                      style: TextStyle(fontSize: 17),
+                      decoration: InputDecoration(
+                        hintText: 'Grocery item',
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 10),
+
+                  ElevatedButton(
+                    onPressed: isAdding ? null : addItem,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Color(0xff183E2F),
+                      foregroundColor: Colors.white,
+                      minimumSize: Size(85, 55),
+                    ),
+                    child: Text(
+                      '+ Add',
+                      style: TextStyle(fontSize: 17),
+                    ),
+                  ),
+                ],
+              ),
+
+              // Display an error for empty input
+              Text(
+                errorMessage,
+                style: TextStyle(color: Color(0xffA3382A)),
+              ),
+              SizedBox(height: 15),
+
+              if (documents.isEmpty)
+                Center(
+                  child: Text('Your shopping list is empty.'),
+                ),
+
+              // Display items still needed
+              if (toBuy.isNotEmpty)
+                Text(
+                  'TO BUY',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xff183E2F),
+                  ),
+                ),
+
+              SizedBox(height: 10),
+
+              for (var item in toBuy)
+                shoppingRow(item),
+
+              SizedBox(height: 15),
+
+              // Display purchased items
+              if (purchased.isNotEmpty)
+                Text(
+                  'PURCHASED',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xff183E2F),
+                  ),
+                ),
+
+              SizedBox(height: 10),
+
+              for (var item in purchased)
+                shoppingRow(item),
+            ],
+          );
+        },
       ),
     );
   }
