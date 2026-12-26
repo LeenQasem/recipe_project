@@ -1,49 +1,58 @@
 import 'package:flutter/material.dart';
 
-class Recipe {
-  final String title;
-  final String detailTitle;
-  final int durationMinutes;
-  final List<String> ingredients;
-  final List<String> steps;
-  final String? imagePath;
-
-  const Recipe({
-    required this.title,
-    required this.detailTitle,
-    required this.durationMinutes,
-    required this.ingredients,
-    required this.steps,
-    this.imagePath,
-  });
-}
-
+// StatelessWidget because this page only displays recipe information
 class RecipeDetailPage extends StatelessWidget {
-  final Recipe recipe;
-  final int matchPercentage;
-  final List<String> missingIngredients;
-  final VoidCallback? onProfilePressed;
+
+  // Receive the selected recipe from Recipe Ideas
+  final Map<String, dynamic> recipe;
 
   const RecipeDetailPage({
     super.key,
     required this.recipe,
-    required this.matchPercentage,
-    required this.missingIngredients,
-    this.onProfilePressed,
   });
 
   @override
   Widget build(BuildContext context) {
-    const forest = Color(0xff183E2F);
-    const cream = Color(0xffF6F6EE);
-    const muted = Color(0xff68766D);
+
+    // Retrieve the recipe information from the map
+    List ingredients = recipe['ingredients'];
+    List steps = recipe['steps'] is List ? recipe['steps'] : [];
+    List<String> missing = recipe['missing'];
+
+    int percentage = recipe['percentage'];
+    String title = recipe['detailTitle'] ?? recipe['title'];
+
+    // Store the ingredient names in a list
+    List<String> ingredientNames = [];
+
+    for (int i = 0; i < ingredients.length; i++) {
+      // Get the name if Firebase stores ingredients as maps
+      if (ingredients[i] is Map) {
+        ingredientNames.add(ingredients[i]['name'] ?? '');
+      } else {
+        ingredientNames.add(ingredients[i].toString());
+      }
+    }
 
     return Scaffold(
-      backgroundColor: cream,
+      backgroundColor: Color(0xffF6F6EE),
+
+      // Pantrio header with a back button
       appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: forest,
+        backgroundColor: Color(0xff183E2F),
         toolbarHeight: 75,
+
+        leading: IconButton(
+          onPressed: () {
+            Navigator.pop(context);
+          },
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.white,
+            size: 22,
+          ),
+        ),
+
         title: Row(
           children: [
             Container(
@@ -51,98 +60,192 @@ class RecipeDetailPage extends StatelessWidget {
               height: 40,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: const Color(0xffCFE69E),
+                color: Color(0xffCFE69E),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Text('P',
-                  style: TextStyle(
-                      color: forest, fontSize: 29, fontWeight: FontWeight.bold)),
-            ),
-            const SizedBox(width: 10),
-            const Text('Pantrio',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold)),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: onProfilePressed,
-            child: const Text('Profile',
-                style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            recipe.detailTitle,
-            style: const TextStyle(
-                fontSize: 34, fontWeight: FontWeight.bold, color: forest),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            '${recipe.durationMinutes} min / $matchPercentage% ingredient match',
-            style: const TextStyle(fontSize: 17, color: muted),
-          ),
-          if (recipe.imagePath != null) ...[
-            const SizedBox(height: 24),
-            Image.asset(
-              recipe.imagePath!,
-              height: 155,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return const SizedBox.shrink();
-              },
-            ),
-          ],
-          const SizedBox(height: 20),
-          const Text('Ingredients',
-              style: TextStyle(
-                fontSize: 28, fontWeight: FontWeight.bold, color: forest,
-              )),
-          const SizedBox(height: 8),
-          for (String ingredient in recipe.ingredients)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 5),
-              child: Text(
-                '$ingredient - ${missingIngredients.contains(ingredient) ? 'missing' : 'available'}',
-                style: TextStyle(
-                  fontSize: 18,
-                  color: missingIngredients.contains(ingredient)
-                      ? const Color(0xffA3382A)
-                      : muted,
-                ),
+              child: Icon(
+                Icons.eco_rounded,
+                color: Color(0xff183E2F),
+                size: 29,
               ),
             ),
-          const SizedBox(height: 18),
-          const Text('Preparation',
+            SizedBox(width: 10),
+            Text(
+              'Pantrio',
               style: TextStyle(
-                fontSize: 28, fontWeight: FontWeight.bold, color: forest,
-              )),
-          const SizedBox(height: 8),
-          for (int i = 0; i < recipe.steps.length; i++)
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+
+      body: ListView(
+        padding: EdgeInsets.all(20),
+        children: [
+          // Recipe title
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 34,
+              fontWeight: FontWeight.bold,
+              color: Color(0xff183E2F),
+            ),
+          ),
+          SizedBox(height: 5),
+
+          // Display cooking time and ingredient match
+          Text(
+            '${recipe['durationMinutes']} min / $percentage% ingredient match',
+            style: TextStyle(
+              fontSize: 17,
+              color: Color(0xff68766D),
+            ),
+          ),
+          SizedBox(height: 25),
+
+          // Ingredients card
+          Container(
+            padding: EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Color(0xffE6E9DE)),
+            ),
+
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Ingredients',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xff183E2F),
+                  ),
+                ),
+                SizedBox(height: 15),
+
+                // Display each ingredient and its availability
+                for (String name in ingredientNames)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: TextStyle(
+                              fontSize: 18,
+                              color: Color(0xff183E2F),
+                            ),
+                          ),
+                        ),
+
+                        // Change the color depending on availability
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: missing.contains(name)
+                                ? Color(0xffFEDACC)
+                                : Color(0xffD7ECDB),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+
+                          // Check if the ingredient is in the missing list
+                          child: Text(
+                            missing.contains(name)
+                                ? 'Missing'
+                                : 'Available',
+                            style: TextStyle(
+                              fontSize: 15,
+                              color: Color(0xff183E2F),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(height: 25),
+
+          // Preparation section
+          Text(
+            'Preparation',
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              color: Color(0xff183E2F),
+            ),
+          ),
+          SizedBox(height: 15),
+
+          // Display the preparation steps in order
+          for (int i = 0; i < steps.length; i++)
             Padding(
-              padding: const EdgeInsets.only(bottom: 5),
-              child: Text('${i + 1}. ${recipe.steps[i]}',
-                  style: const TextStyle(fontSize: 18, color: muted)),
+              padding: EdgeInsets.only(bottom: 15),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Start numbering from 1 instead of 0
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: Color(0xffCFE69E),
+                    child: Text(
+                      '${i + 1}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xff183E2F),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 12),
+
+                  // Display the current preparation step
+                  Expanded(
+                    child: Text(
+                      steps[i].toString(),
+                      style: TextStyle(
+                        fontSize: 18,
+                        color: Color(0xff68766D),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          const SizedBox(height: 32),
+
+          SizedBox(height: 25),
+
+          // Return to Recipe Ideas
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: forest,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(double.infinity, 54),
-              shape: const StadiumBorder(),
-            ),
             onPressed: () {
               Navigator.pop(context);
             },
-            child: const Text('Back to recipes', style: TextStyle(fontSize: 18)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Color(0xff183E2F),
+              foregroundColor: Colors.white,
+              minimumSize: Size(double.infinity, 55),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
+              ),
+            ),
+            child: Text(
+              'Back to recipes',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
+          SizedBox(height: 20),
         ],
       ),
     );
