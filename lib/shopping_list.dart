@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 class ShoppingListPage extends StatefulWidget {
   const ShoppingListPage({super.key});
-
+// The recipe is received as a map
   @override
   State<ShoppingListPage> createState() => _ShoppingListPageState();
 }
