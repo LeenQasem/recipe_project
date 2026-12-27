@@ -97,6 +97,7 @@ class RecipeDetailPage extends StatelessWidget {
           SizedBox(height: 5),
 
           // Display cooking time and ingredient match
+          //image 
           Text(
             '${recipe['durationMinutes']} min / $percentage% ingredient match',
             style: TextStyle(
