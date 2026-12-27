@@ -164,7 +164,7 @@ class _RecipeIdeasPageState extends State<RecipeIdeasPage> {
         ),
       ),
 
-      // First retrieve the user's Kitchen items
+      // First retrieve  the user's Kitchen items
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: itemStream,
         builder: (context, itemSnapshot) {
