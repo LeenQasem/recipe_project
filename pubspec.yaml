@@ -43,3 +43,5 @@ flutter:
         - asset: fonts/Tinos-BoldItalic.ttf
           weight: 700
           style: italic
+  assets:
+    - assets/images/
