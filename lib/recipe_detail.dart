@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 // StatelessWidget because this page only displays recipe information
 class RecipeDetailPage extends StatelessWidget {
-
   // Receive the selected recipe from Recipe Ideas
   final Map<String, dynamic> recipe;
 
@@ -13,7 +12,6 @@ class RecipeDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-
     // Retrieve the recipe information from the map
     List ingredients = recipe['ingredients'];
     List steps = recipe['steps'] is List ? recipe['steps'] : [];
@@ -21,6 +19,10 @@ class RecipeDetailPage extends StatelessWidget {
 
     int percentage = recipe['percentage'];
     String title = recipe['detailTitle'] ?? recipe['title'];
+
+    // NEW: Receive the photo selected in Recipe Ideas
+    String imagePath = recipe['imagePath'] ??
+        'assets/images/other.jpg';
 
     // Store the ingredient names in a list
     List<String> ingredientNames = [];
@@ -30,6 +32,7 @@ class RecipeDetailPage extends StatelessWidget {
       if (ingredients[i] is Map) {
         ingredientNames.add(ingredients[i]['name'] ?? '');
       } else {
+        // Also support ingredients stored as normal strings
         ingredientNames.add(ingredients[i].toString());
       }
     }
@@ -42,6 +45,7 @@ class RecipeDetailPage extends StatelessWidget {
         backgroundColor: Color(0xff183E2F),
         toolbarHeight: 75,
 
+        // Return to Recipe Ideas
         leading: IconButton(
           onPressed: () {
             Navigator.pop(context);
@@ -52,9 +56,9 @@ class RecipeDetailPage extends StatelessWidget {
             size: 22,
           ),
         ),
-
         title: Row(
           children: [
+            // Pantrio leaf logo
             Container(
               width: 40,
               height: 40,
@@ -82,6 +86,7 @@ class RecipeDetailPage extends StatelessWidget {
         ),
       ),
 
+      // Allow scrolling through the recipe information
       body: ListView(
         padding: EdgeInsets.all(20),
         children: [
@@ -96,13 +101,27 @@ class RecipeDetailPage extends StatelessWidget {
           ),
           SizedBox(height: 5),
 
-          // Display cooking time and ingredient match
-          //image 
+          // Display the cooking time and ingredient match
           Text(
             '${recipe['durationMinutes']} min / $percentage% ingredient match',
             style: TextStyle(
               fontSize: 17,
               color: Color(0xff68766D),
+            ),
+          ),
+          SizedBox(height: 20),
+
+          // NEW: Display the selected recipe photo
+          // ClipRRect gives the image rounded corners
+          ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: Image.asset(
+              imagePath,
+              height: 220,
+              width: double.infinity,
+
+              // Fill the available area without stretching the image
+              fit: BoxFit.cover,
             ),
           ),
           SizedBox(height: 25),
@@ -113,9 +132,10 @@ class RecipeDetailPage extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Color(0xffE6E9DE)),
+              border: Border.all(
+                color: Color(0xffE6E9DE),
+              ),
             ),
-
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -135,6 +155,7 @@ class RecipeDetailPage extends StatelessWidget {
                     padding: EdgeInsets.only(bottom: 12),
                     child: Row(
                       children: [
+                        // Display the ingredient name
                         Expanded(
                           child: Text(
                             name,
@@ -145,7 +166,7 @@ class RecipeDetailPage extends StatelessWidget {
                           ),
                         ),
 
-                        // Change the color depending on availability
+                        // Change the label color depending on availability
                         Container(
                           padding: EdgeInsets.symmetric(
                             horizontal: 12,
@@ -158,7 +179,7 @@ class RecipeDetailPage extends StatelessWidget {
                             borderRadius: BorderRadius.circular(20),
                           ),
 
-                          // Check if the ingredient is in the missing list
+                          // Check whether the ingredient is missing
                           child: Text(
                             missing.contains(name)
                                 ? 'Missing'
@@ -223,6 +244,15 @@ class RecipeDetailPage extends StatelessWidget {
               ),
             ),
 
+          // Display a message if no preparation steps exist
+          if (steps.isEmpty)
+            Text(
+              'No preparation steps available.',
+              style: TextStyle(
+                fontSize: 17,
+                color: Color(0xff68766D),
+              ),
+            ),
           SizedBox(height: 25),
 
           // Return to Recipe Ideas
