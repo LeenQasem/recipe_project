@@ -3,7 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'add_food_item.dart';
 import 'item_actions.dart';
-// Manages and displays the kitchen inventory.
+
+// StatefulWidget because food items, search and filters can change
 class KitchenPage extends StatefulWidget {
   const KitchenPage({super.key});
 
@@ -12,20 +13,34 @@ class KitchenPage extends StatefulWidget {
 }
 
 class _KitchenPageState extends State<KitchenPage> {
-
   // Access the food items of the currently logged-in user
   final items = FirebaseFirestore.instance
       .collection('users')
       .doc(FirebaseAuth.instance.currentUser!.uid)
       .collection('items');
 
-  // Automatically listen for changes in Firebase
+  // Listen to Firebase changes and update Kitchen automatically
+  // late final creates the stream once when first needed
   late final itemStream = items.snapshots();
 
-  // Default values of the dropdowns
+  // Store the colors used several times in this page
+  final Color forest = Color(0xff183E2F);
+  final Color cream = Color(0xffF6F6EE);
+  final Color muted = Color(0xff68766D);
+
+  //  Search, filter and sort variables
   String selectedCategory = 'All categories';
   String selectedStatus = 'Available';
+  String selectedSort = 'Expiry date';
+  String searchText = '';
 
+  // Control the search field
+  TextEditingController searchController = TextEditingController();
+
+  // Filters are hidden when Kitchen opens
+  bool showFilters = false;
+
+  // Categories match the Add Food Item page
   List<String> categories = [
     'All categories',
     'Produce',
@@ -35,21 +50,35 @@ class _KitchenPageState extends State<KitchenPage> {
     'Pantry',
     'Frozen',
     'Drinks',
-    'Other'
+    'Other',
   ];
 
+  // Available food statuses
   List<String> statuses = [
     'Available',
     'Consumed',
     'Wasted',
-    'All'
+    'All',
   ];
 
-  // Calculate the remaining days until expiration
+  // Available sorting methods
+  List<String> sortingOptions = [
+    'Expiry date',
+    'Name',
+  ];
+
+  @override
+  void dispose() {
+    // Release the search controller when leaving the page
+    searchController.dispose();
+    super.dispose();
+  }
+
+  // Calculate how many days remain before expiry
   int calculateDays(DateTime expiryDate) {
     DateTime now = DateTime.now();
 
-    // Ignore hours and minutes when comparing dates
+    // Compare dates without hours and minutes
     DateTime today = DateTime.utc(now.year, now.month, now.day);
     DateTime expiry = DateTime.utc(
       expiryDate.year,
@@ -57,10 +86,11 @@ class _KitchenPageState extends State<KitchenPage> {
       expiryDate.day,
     );
 
+    // Return the difference between the two dates in days
     return expiry.difference(today).inDays;
   }
 
-  // Determine the expiration message
+  // Return a suitable expiry message
   String expiryText(int days) {
     if (days < 0) {
       return 'Expired';
@@ -73,18 +103,18 @@ class _KitchenPageState extends State<KitchenPage> {
     }
   }
 
-  // Change the expiry label color according to remaining days
+  // Change the label color depending on the expiry date
   Color expiryColor(int days) {
     if (days <= 1) {
-      return Color(0xffFEDACC); // Peach
+      return Color(0xffFEDACC); // Expired, today or tomorrow
     } else if (days <= 3) {
-      return Color(0xffFDE8A9); // Yellow
+      return Color(0xffFDE8A9); // Expiring soon
     } else {
-      return Color(0xffD7ECDB); // Green
+      return Color(0xffD7ECDB); // More than 3 days remaining
     }
   }
 
-  // Each category has a different background color
+  // Give each food category a different background color
   Color categoryColor(String category) {
     if (category == 'Produce') {
       return Color(0xffD7ECDB);
@@ -97,8 +127,9 @@ class _KitchenPageState extends State<KitchenPage> {
     }
   }
 
-  // Display an error if a Firebase operation fails
+  // Display an error message if a Firebase operation fails
   void showError(String message) {
+    // mounted checks that the page is still open
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -109,9 +140,9 @@ class _KitchenPageState extends State<KitchenPage> {
     );
   }
 
-  // CREATE: Add a new food item
+  //  Open the Add Food Item page
   void addItem() async {
-    // Open the form and wait for the returned information
+    // Wait until the user saves the new food item
     var result = await Navigator.push(
       context,
       MaterialPageRoute(
@@ -119,11 +150,11 @@ class _KitchenPageState extends State<KitchenPage> {
       ),
     );
 
-    // Stop if the user cancelled
+    // Stop if the user cancelled or left the page
     if (!mounted || result == null) return;
 
     try {
-      // Create a new Firebase document with an automatic ID
+      // Add a new document with an automatically generated ID
       await items.add({
         'name': result['name'],
         'nameLower': result['name'].toLowerCase(),
@@ -132,13 +163,12 @@ class _KitchenPageState extends State<KitchenPage> {
         'unit': result['unit'],
         'category': result['category'],
 
-        // Convert the selected date into Firebase Timestamp
+        // Convert the Dart date into a Firebase Timestamp
         'expiryDate': Timestamp.fromDate(result['expiryDate']),
-
         'lowLevel': result['lowLevel'],
         'status': 'available',
 
-        // Store the current server time
+        // Use Firebase server time
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
         'statusChangedAt': null,
@@ -146,19 +176,15 @@ class _KitchenPageState extends State<KitchenPage> {
 
       if (!mounted) return;
 
-      // Reset filters to display the new item
-      setState(() {
-        selectedCategory = 'All categories';
-        selectedStatus = 'Available';
-      });
+      // Reset search and filters so the new food appears
+      clearFilters();
     } catch (e) {
       showError('Could not add the food item.');
     }
   }
 
-  // Edit an existing food item
+  // Open the same form with existing food information
   void editItem(Map<String, dynamic> item) async {
-    // Pass the selected item to fill its existing information
     var result = await Navigator.push(
       context,
       MaterialPageRoute(
@@ -169,7 +195,7 @@ class _KitchenPageState extends State<KitchenPage> {
     if (!mounted || result == null) return;
 
     try {
-      // Update the selected document using its ID
+      // Update the selected food using its Firebase document ID
       await items.doc(item['id']).update({
         'name': result['name'],
         'nameLower': result['name'].toLowerCase(),
@@ -181,14 +207,12 @@ class _KitchenPageState extends State<KitchenPage> {
         'lowLevel': result['lowLevel'],
         'updatedAt': FieldValue.serverTimestamp(),
       });
-
-      // The original creation date and status remain unchanged
     } catch (e) {
       showError('Could not update the food item.');
     }
   }
 
-  // DELETE: Confirm before removing a food item
+  // DELETE: Ask the user before deleting a food item
   void deleteItem(Map<String, dynamic> item) async {
     bool? confirm = await showDialog<bool>(
       context: context,
@@ -199,7 +223,7 @@ class _KitchenPageState extends State<KitchenPage> {
             'Delete entry?',
             style: TextStyle(
               fontWeight: FontWeight.bold,
-              color: Color(0xff183E2F),
+              color: forest,
             ),
           ),
           content: Text(
@@ -207,12 +231,15 @@ class _KitchenPageState extends State<KitchenPage> {
             style: TextStyle(fontSize: 17),
           ),
           actions: [
+            // Return false if the user cancels
             TextButton(
               onPressed: () {
                 Navigator.pop(context, false);
               },
               child: Text('Cancel'),
             ),
+
+            // Return true if the user confirms deletion
             TextButton(
               onPressed: () {
                 Navigator.pop(context, true);
@@ -227,7 +254,7 @@ class _KitchenPageState extends State<KitchenPage> {
       },
     );
 
-    // Delete only when the user confirms
+    // Delete the document only after confirmation
     if (confirm == true) {
       try {
         await items.doc(item['id']).delete();
@@ -237,10 +264,10 @@ class _KitchenPageState extends State<KitchenPage> {
     }
   }
 
-  // Change the status to consumed or wasted
+  // Change the food status to consumed or wasted
   void changeStatus(Map<String, dynamic> item, String status) async {
     try {
-      // Keep the document for food waste statistics
+      // Keep the document so Home can calculate statistics
       await items.doc(item['id']).update({
         'status': status,
         'statusChangedAt': FieldValue.serverTimestamp(),
@@ -251,25 +278,28 @@ class _KitchenPageState extends State<KitchenPage> {
     }
   }
 
-  // Decrease the quantity by one
+  // Decrease the food quantity by one
   void useOne(Map<String, dynamic> item) async {
     try {
       final document = items.doc(item['id']);
 
-      // NEW: Transaction reads and updates the latest quantity together
+      // A transaction reads and updates the latest Firebase data
+      // This prevents incorrect quantities during simultaneous updates
       await FirebaseFirestore.instance.runTransaction(
             (transaction) async {
           final snapshot = await transaction.get(document);
 
+          // Check that the food document still exists
           if (!snapshot.exists) {
             throw Exception('Item does not exist');
           }
 
           final data = snapshot.data()!;
 
+          // Only available food can be used
           if (data['status'] != 'available') return;
 
-          // Example: 6 eggs become 5 eggs
+          // Decrease the current quantity by one
           num quantity = data['quantity'];
           quantity = quantity - 1;
 
@@ -278,26 +308,28 @@ class _KitchenPageState extends State<KitchenPage> {
             quantity = 0;
           }
 
-          // Remove unnecessary decimal places
+          // Display whole numbers without unnecessary decimals
           String number = quantity.toString();
 
           if (quantity == quantity.toInt()) {
             number = quantity.toInt().toString();
           }
 
-          // Update both the numeric and displayed quantity
+          // Prepare the fields that need to be updated
           Map<String, dynamic> changes = {
             'quantity': quantity,
             'quantityText': '$number ${data['unit']}'.trim(),
             'updatedAt': FieldValue.serverTimestamp(),
           };
 
-          // Automatically mark the item as consumed when empty
+          // Mark the food as consumed when nothing remains
           if (quantity == 0) {
             changes['status'] = 'consumed';
-            changes['statusChangedAt'] = FieldValue.serverTimestamp();
+            changes['statusChangedAt'] =
+                FieldValue.serverTimestamp();
           }
 
+          // Save all changes together
           transaction.update(document, changes);
         },
       );
@@ -306,21 +338,22 @@ class _KitchenPageState extends State<KitchenPage> {
     }
   }
 
-  // Open Item Actions when pressing the three dots
+  // Open the Item Actions bottom sheet
   void openActions(Map<String, dynamic> item) async {
     int days = calculateDays(item['expiryDate']);
 
-    // NEW: Display a menu from the bottom of the screen
+    // Wait for the user to select an action
     var result = await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Color(0xffF6F6EE),
+      backgroundColor: cream,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(30),
         ),
       ),
       builder: (context) {
+        // Send the selected food information to Item Actions
         return ItemActions(
           item: item,
           expiryText: expiryText(days),
@@ -331,7 +364,7 @@ class _KitchenPageState extends State<KitchenPage> {
 
     if (!mounted) return;
 
-    // Call the function matching the selected action
+    // Perform the action selected by the user
     if (result == 'edit') {
       editItem(item);
     } else if (result == 'use') {
@@ -345,17 +378,501 @@ class _KitchenPageState extends State<KitchenPage> {
     }
   }
 
+  //  Clear only the search when pressing X
+  void clearSearch() {
+    searchController.clear();
+
+    setState(() {
+      searchText = '';
+    });
+  }
+
+  // Reset filters without changing the search
+  void resetFilters() {
+    setState(() {
+      selectedCategory = 'All categories';
+      selectedStatus = 'Available';
+      selectedSort = 'Expiry date';
+    });
+  }
+
+  // Reset everything after adding food or clearing all results
+  void clearFilters() {
+    searchController.clear();
+
+    setState(() {
+      selectedCategory = 'All categories';
+      selectedStatus = 'Available';
+      selectedSort = 'Expiry date';
+      searchText = '';
+      showFilters = false;
+    });
+  }
+
+  // Reuse the same dropdown design three times
+  // title is the label displayed above the dropdown
+  // options contains the available choices
+  // selectedValue is the currently selected option
+  Widget filterDropdown(
+      String title,
+      List<String> options,
+      String selectedValue,
+      ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            color: muted,
+          ),
+        ),
+        SizedBox(height: 5),
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: cream,
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: DropdownButton<String>(
+            value: selectedValue,
+            isExpanded: true,
+            underline: SizedBox(),
+            icon: Icon(
+              Icons.keyboard_arrow_down,
+              color: forest,
+            ),
+            style: TextStyle(
+              fontFamily: 'Tinos',
+              fontSize: 16,
+              color: forest,
+            ),
+
+            // Create a dropdown item for each option
+            items: [
+              for (String option in options)
+                DropdownMenuItem<String>(
+                  value: option,
+                  child: Text(
+                    option,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+
+            // Update the correct variable depending on the dropdown
+            onChanged: (value) {
+              if (value != null) {
+                setState(() {
+                  if (title == 'Category') {
+                    selectedCategory = value;
+                  } else if (title == 'Status') {
+                    selectedStatus = value;
+                  } else if (title == 'Sort by') {
+                    selectedSort = value;
+                  }
+                });
+              }
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Search, filter and sort inside Kitchen
+  Widget searchAndFilter() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            // Search field takes the remaining width
+            Expanded(
+              child: TextField(
+                controller: searchController,
+                style: TextStyle(
+                  fontSize: 17,
+                  color: forest,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Search food items...',
+                  hintStyle: TextStyle(
+                    fontSize: 16,
+                    color: muted,
+                  ),
+                  filled: true,
+                  fillColor: Colors.white,
+
+                  // Search icon on the left
+                  prefixIcon: Icon(
+                    Icons.search,
+                    color: forest,
+                  ),
+
+                  // Show X only when the search contains text
+                  suffixIcon: searchText.isEmpty
+                      ? null
+                      : IconButton(
+                    onPressed: clearSearch,
+                    icon: Icon(
+                      Icons.close,
+                      color: forest,
+                    ),
+                  ),
+
+                  // Normal search field border
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(30),
+                    borderSide: BorderSide(
+                      color: Color(0xffE6E9DE),
+                    ),
+                  ),
+
+                  // Change the border color while typing
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(30),
+                    borderSide: BorderSide(color: forest),
+                  ),
+                ),
+
+                // Update the displayed food whenever the user types
+                onChanged: (value) {
+                  setState(() {
+                    searchText = value;
+                  });
+                },
+              ),
+            ),
+            SizedBox(width: 10),
+
+            // Show or hide the filtering options
+            ElevatedButton(
+              onPressed: () {
+                // Close the keyboard when pressing the filter button
+                FocusScope.of(context).unfocus();
+
+                setState(() {
+                  // Reverse the boolean value
+                  showFilters = !showFilters;
+                });
+              },
+              style: ElevatedButton.styleFrom(
+                // Change the button color when filters are visible
+                backgroundColor: showFilters
+                    ? Color(0xffCFE69E)
+                    : forest,
+                foregroundColor: showFilters
+                    ? forest
+                    : Colors.white,
+                minimumSize: Size(55, 52),
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
+                ),
+              ),
+              child: Icon(Icons.tune),
+            ),
+          ],
+        ),
+        SizedBox(height: 15),
+
+        // Show the filter container only when requested
+        if (showFilters)
+          Container(
+            margin: EdgeInsets.only(bottom: 15),
+            padding: EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: Color(0xffE6E9DE),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Filter title and Reset button
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Filter and sort',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                        color: forest,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: resetFilters,
+                      child: Text(
+                        'Reset',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: forest,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 5),
+
+                // Display Category and Status beside each other
+                Row(
+                  children: [
+                    Expanded(
+                      child: filterDropdown(
+                        'Category',
+                        categories,
+                        selectedCategory,
+                      ),
+                    ),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: filterDropdown(
+                        'Status',
+                        statuses,
+                        selectedStatus,
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 15),
+
+                // Display the sorting dropdown
+                filterDropdown(
+                  'Sort by',
+                  sortingOptions,
+                  selectedSort,
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  //  Filter, search and sort the Firebase food items
+  List<Map<String, dynamic>> filterItems(
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> documents,
+      ) {
+    // Store the food items matching all conditions
+    List<Map<String, dynamic>> filteredItems = [];
+
+    // Check every food document
+    for (int i = 0; i < documents.length; i++) {
+      Map<String, dynamic> item = documents[i].data();
+
+      // Keep the document ID for editing and deleting
+      item['id'] = documents[i].id;
+
+      // Skip items with an invalid expiry date
+      if (item['expiryDate'] is! Timestamp) {
+        continue;
+      }
+
+      // Convert Firebase Timestamp into DateTime
+      item['expiryDate'] =
+          (item['expiryDate'] as Timestamp).toDate();
+
+      // Check whether the category matches
+      bool categoryMatch =
+          selectedCategory == 'All categories' ||
+              item['category'] == selectedCategory;
+
+      // Firebase stores the status in lowercase
+      bool statusMatch =
+          selectedStatus == 'All' ||
+              item['status'] == selectedStatus.toLowerCase();
+
+      // Convert the food name to lowercase
+      String name = item['name'].toString().toLowerCase();
+
+      // Check whether the food name contains the search text
+      // An empty search matches every food name
+      bool searchMatch =
+      name.contains(searchText.trim().toLowerCase());
+
+      // Add the food only if all three conditions are true
+      if (categoryMatch && statusMatch && searchMatch) {
+        filteredItems.add(item);
+      }
+    }
+
+    // Sort according to the selected method
+    if (selectedSort == 'Name') {
+      // Sort alphabetically from A to Z
+      filteredItems.sort((a, b) {
+        String first = a['name'].toString().toLowerCase();
+        String second = b['name'].toString().toLowerCase();
+
+        // compareTo compares the two names
+        return first.compareTo(second);
+      });
+    } else {
+      // Sort the earliest expiry date first
+      filteredItems.sort((a, b) {
+        DateTime first = a['expiryDate'];
+        DateTime second = b['expiryDate'];
+
+        return first.compareTo(second);
+      });
+    }
+
+    return filteredItems;
+  }
+
+  //  Display one food item inside a card
+  Widget foodCard(Map<String, dynamic> item) {
+    // Calculate the remaining days
+    int days = calculateDays(item['expiryDate']);
+
+    String label = expiryText(days);
+    Color labelColor = expiryColor(days);
+
+    // Display status instead of expiry for completed items
+    if (item['status'] == 'consumed') {
+      label = 'Consumed';
+      labelColor = Color(0xffECDFF9);
+    } else if (item['status'] == 'wasted') {
+      label = 'Wasted';
+      labelColor = Color(0xffFEDACC);
+    }
+
+    return Container(
+      margin: EdgeInsets.only(bottom: 15),
+      padding: EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: Color(0xffE6E9DE),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x10000000),
+            blurRadius: 6,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Display the first letter of the food name
+          Container(
+            width: 55,
+            height: 55,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: categoryColor(item['category']),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              item['name'][0].toUpperCase(),
+              style: TextStyle(
+                fontSize: 27,
+                fontWeight: FontWeight.bold,
+                color: forest,
+              ),
+            ),
+          ),
+          SizedBox(width: 14),
+
+          // Display the food information
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Food name
+                Text(
+                  item['name'],
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                    color: forest,
+                  ),
+                ),
+                SizedBox(height: 3),
+
+                // Food quantity and category
+                Text(
+                  '${item['quantityText']} / ${item['category']}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: muted,
+                  ),
+                ),
+                SizedBox(height: 7),
+
+                // Expiry date or status label
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: labelColor,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: forest,
+                    ),
+                  ),
+                ),
+
+                // Display Running low when the quantity
+                // reaches the low level entered by the user
+                if (item['lowLevel'] != null &&
+                    item['quantity'] != null &&
+                    item['quantity'] <= item['lowLevel'] &&
+                    item['status'] == 'available')
+                  Padding(
+                    padding: EdgeInsets.only(top: 5),
+                    child: Text(
+                      'Running low',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xffA3382A),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          // Open the selected food item's actions
+          IconButton(
+            onPressed: () {
+              openActions(item);
+            },
+            icon: Icon(
+              Icons.more_vert,
+              color: forest,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Color(0xffF6F6EE),
+      backgroundColor: cream,
 
       // Pantrio header
       appBar: AppBar(
-        backgroundColor: Color(0xff183E2F),
+        backgroundColor: forest,
         toolbarHeight: 75,
         title: Row(
           children: [
+            // Pantrio leaf logo
             Container(
               width: 40,
               height: 40,
@@ -367,7 +884,7 @@ class _KitchenPageState extends State<KitchenPage> {
               child: Icon(
                 Icons.eco_rounded,
                 size: 29,
-                color: Color(0xff183E2F),
+                color: forest,
               ),
             ),
             SizedBox(width: 10),
@@ -383,386 +900,150 @@ class _KitchenPageState extends State<KitchenPage> {
         ),
       ),
 
-      body: Padding(
-        padding: EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Page heading
-            Text(
-              'Your kitchen',
-              style: TextStyle(
-                fontSize: 34,
-                fontWeight: FontWeight.bold,
-                color: Color(0xff183E2F),
+      // READ: Listen to the food items stored in Firebase
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: itemStream,
+        builder: (context, snapshot) {
+          // Display an error if Firebase fails to load
+          if (snapshot.hasError) {
+            return Center(
+              child: Text(
+                'Could not load food items.',
+                style: TextStyle(color: Color(0xffA3382A)),
               ),
-            ),
-            SizedBox(height: 5),
-            Text(
-              'Keep track of what you have.',
-              style: TextStyle(
-                fontSize: 17,
-                color: Color(0xff68766D),
-              ),
-            ),
-            SizedBox(height: 20),
+            );
+          }
 
-            // Add item button
-            ElevatedButton(
-              onPressed: () {
-                addItem();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Color(0xff183E2F),
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(
-                  horizontal: 25,
-                  vertical: 15,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30),
+          // Display a loading circle until the data arrives
+          if (!snapshot.hasData) {
+            return Center(
+              child: CircularProgressIndicator(color: forest),
+            );
+          }
+
+          // Get all food documents from Firebase
+          var documents = snapshot.data!.docs;
+
+          // Apply search, filtering and sorting
+          List<Map<String, dynamic>> filteredItems =
+          filterItems(documents);
+
+          // Allow the entire Kitchen page to scroll
+          // This helps avoid overflow when filters or keyboard appear
+          return ListView(
+            padding: EdgeInsets.all(20),
+            children: [
+              // Kitchen title
+              Text(
+                'Your kitchen',
+                style: TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.bold,
+                  color: forest,
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+              SizedBox(height: 5),
+              Text(
+                'Keep track of what you have.',
+                style: TextStyle(
+                  fontSize: 17,
+                  color: muted,
+                ),
+              ),
+              SizedBox(height: 20),
+
+              // Open the Add Food Item page
+              Row(
                 children: [
-                  Icon(Icons.add),
-                  SizedBox(width: 7),
-                  Text(
-                    'Add item',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
+                  ElevatedButton(
+                    onPressed: addItem,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: forest,
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 25,
+                        vertical: 15,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add),
+                        SizedBox(width: 7),
+                        Text(
+                          'Add item',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-            SizedBox(height: 20),
+              SizedBox(height: 20),
 
-            // Category and status dropdowns
-            Row(
-              children: [
-                // Expanded gives both dropdowns equal width
-                Expanded(
-                  child: Container(
-                    padding: EdgeInsets.symmetric(horizontal: 13),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(25),
-                      border: Border.all(color: Color(0xffE6E9DE)),
-                    ),
-                    child: DropdownButton<String>(
-                      value: selectedCategory,
-                      isExpanded: true,
-                      underline: SizedBox(),
-                      icon: Icon(Icons.keyboard_arrow_down),
-                      style: TextStyle(
-                        fontFamily: 'Tinos',
-                        fontSize: 16,
-                        color: Color(0xff183E2F),
+              // Display search, filter and sort inside Kitchen
+              searchAndFilter(),
+
+              // Display a message if no food items match
+              if (filteredItems.isEmpty)
+                Padding(
+                  padding: EdgeInsets.only(top: 45),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.kitchen_outlined,
+                        size: 65,
+                        color: forest,
+                      ),
+                      SizedBox(height: 15),
+                      Text(
+                        'No items match',
+                        style: TextStyle(
+                          fontSize: 23,
+                          fontWeight: FontWeight.bold,
+                          color: forest,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Try another search or filter.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: muted,
+                        ),
                       ),
 
-                      // Convert the category list into dropdown options
-                      items: categories.map((String value) {
-                        return DropdownMenuItem<String>(
-                          value: value,
-                          child: Text(value),
-                        );
-                      }).toList(),
-
-                      onChanged: (String? value) {
-                        setState(() {
-                          selectedCategory = value!;
-                        });
-                      },
-                    ),
+                      // Clear search and reset all filters
+                      TextButton(
+                        onPressed: clearFilters,
+                        child: Text(
+                          'Clear filters',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: forest,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                SizedBox(width: 12),
 
-                // Status dropdown
-                Expanded(
-                  child: Container(
-                    padding: EdgeInsets.symmetric(horizontal: 13),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(25),
-                      border: Border.all(color: Color(0xffE6E9DE)),
-                    ),
-                    child: DropdownButton<String>(
-                      value: selectedStatus,
-                      isExpanded: true,
-                      underline: SizedBox(),
-                      icon: Icon(Icons.keyboard_arrow_down),
-                      style: TextStyle(
-                        fontFamily: 'Tinos',
-                        fontSize: 16,
-                        color: Color(0xff183E2F),
-                      ),
-                      items: statuses.map((String value) {
-                        return DropdownMenuItem<String>(
-                          value: value,
-                          child: Text(value),
-                        );
-                      }).toList(),
+              // Display a card for every matching food item
+              for (int i = 0; i < filteredItems.length; i++)
+                foodCard(filteredItems[i]),
 
-                      onChanged: (String? value) {
-                        setState(() {
-                          selectedStatus = value!;
-                        });
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 20),
-
-            // READ: Retrieve food items from Firebase
-            Expanded(
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: itemStream,
-                builder: (context, snapshot) {
-
-                  // Check if Firebase returned an error
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: Text(
-                        'Could not load food items.',
-                        style: TextStyle(color: Color(0xffA3382A)),
-                      ),
-                    );
-                  }
-
-                  // Display loading indicator until data arrives
-                  if (!snapshot.hasData) {
-                    return Center(
-                      child: CircularProgressIndicator(
-                        color: Color(0xff183E2F),
-                      ),
-                    );
-                  }
-
-                  var documents = snapshot.data!.docs;
-
-                  // Store only the items matching both filters
-                  List<Map<String, dynamic>> filteredItems = [];
-
-                  for (int i = 0; i < documents.length; i++) {
-                    Map<String, dynamic> item = documents[i].data();
-
-                    // Save the document ID for editing and deleting
-                    item['id'] = documents[i].id;
-
-                    // Skip invalid expiration dates
-                    if (item['expiryDate'] is! Timestamp) {
-                      continue;
-                    }
-
-                    // Convert Firebase Timestamp to DateTime
-                    item['expiryDate'] =
-                        (item['expiryDate'] as Timestamp).toDate();
-
-                    bool categoryMatch =
-                        selectedCategory == 'All categories' ||
-                            item['category'] == selectedCategory;
-
-                    bool statusMatch =
-                        selectedStatus == 'All' ||
-                            item['status'] == selectedStatus.toLowerCase();
-
-                    // Both conditions must be true
-                    if (categoryMatch && statusMatch) {
-                      filteredItems.add(item);
-                    }
-                  }
-
-                  // Sort food by nearest expiration date
-                  filteredItems.sort((a, b) {
-                    DateTime first = a['expiryDate'];
-                    DateTime second = b['expiryDate'];
-                    return first.compareTo(second);
-                  });
-
-                  // Display a message when no items match
-                  if (filteredItems.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.kitchen_outlined,
-                            size: 65,
-                            color: Color(0xff183E2F),
-                          ),
-                          SizedBox(height: 15),
-                          Text(
-                            'No items match',
-                            style: TextStyle(
-                              fontSize: 23,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xff183E2F),
-                            ),
-                          ),
-                          SizedBox(height: 8),
-                          Text('Try another category or status.'),
-
-                          // Reset filters
-                          TextButton(
-                            onPressed: () {
-                              setState(() {
-                                selectedCategory = 'All categories';
-                                selectedStatus = 'Available';
-                              });
-                            },
-                            child: Text('Clear filters'),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-
-                  // Create a scrollable list of food cards
-                  return ListView.builder(
-                    itemCount: filteredItems.length,
-                    itemBuilder: (context, index) {
-                      var item = filteredItems[index];
-
-                      // Determine the expiration message and color
-                      int days = calculateDays(item['expiryDate']);
-                      String label = expiryText(days);
-                      Color labelColor = expiryColor(days);
-
-                      // Display status for consumed and wasted items
-                      if (item['status'] == 'consumed') {
-                        label = 'Consumed';
-                        labelColor = Color(0xffECDFF9);
-                      } else if (item['status'] == 'wasted') {
-                        label = 'Wasted';
-                        labelColor = Color(0xffFEDACC);
-                      }
-
-                      // Food card design
-                      return Container(
-                        margin: EdgeInsets.only(bottom: 15),
-                        padding: EdgeInsets.all(13),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(color: Color(0xffE6E9DE)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0x10000000),
-                              blurRadius: 6,
-                              offset: Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            // Display the first letter of the food
-                            Container(
-                              width: 55,
-                              height: 55,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: categoryColor(item['category']),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Text(
-                                item['name'][0].toUpperCase(),
-                                style: TextStyle(
-                                  fontSize: 27,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xff183E2F),
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: 14),
-
-                            // Food name, quantity and expiration
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    item['name'],
-                                    style: TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xff183E2F),
-                                    ),
-                                  ),
-                                  SizedBox(height: 3),
-                                  Text(
-                                    '${item['quantityText']} / ${item['category']}',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      color: Color(0xff68766D),
-                                    ),
-                                  ),
-                                  SizedBox(height: 7),
-
-                                  // Expiration or status label
-                                  Container(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: labelColor,
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: Text(
-                                      label,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xff183E2F),
-                                      ),
-                                    ),
-                                  ),
-
-                                  // Show warning when quantity reaches the limit
-                                  if (item['lowLevel'] != null &&
-                                      item['quantity'] != null &&
-                                      item['quantity'] <= item['lowLevel'] &&
-                                      item['status'] == 'available')
-                                    Padding(
-                                      padding: EdgeInsets.only(top: 5),
-                                      child: Text(
-                                        'Running low',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xffA3382A),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-
-                            // Open actions for the selected food
-                            IconButton(
-                              onPressed: () {
-                                openActions(item);
-                              },
-                              icon: Icon(
-                                Icons.more_vert,
-                                color: Color(0xff183E2F),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+              SizedBox(height: 15),
+            ],
+          );
+        },
       ),
     );
   }
