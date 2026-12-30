@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'kitchen.dart';
-
+import 'navigation.dart';
 void main() async {
   // Initialize Flutter
   WidgetsFlutterBinding.ensureInitialized();
