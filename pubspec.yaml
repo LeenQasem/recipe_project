@@ -30,8 +30,6 @@ flutter:
 
   uses-material-design: true
 
-  assets:
-    - assets/garden_bowls.jpg
   fonts:
     - family: Tinos
       fonts:
