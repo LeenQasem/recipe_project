@@ -18,10 +18,10 @@ class _NavigationPageState extends State<NavigationPage> {
 
   // Store the four main pages in navigation order
   final List<Widget> pages = [
-    HomePage(),          // Index 0 - Member 3
-    KitchenPage(),       // Index 1 - Member 2
-    ShoppingListPage(),  // Index 2 - Member 4
-    RecipeIdeasPage(),   // Index 3 - Member 4
+    HomePage(),        
+    KitchenPage(),       
+    ShoppingListPage(), 
+    RecipeIdeasPage(),   
   ];
 
   @override
