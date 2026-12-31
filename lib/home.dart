@@ -55,7 +55,7 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  // Open Member 2's Add Food Item page
+  // Open Add Food Item page
   void addItem() async {
     var result = await Navigator.push(
       context,
@@ -243,7 +243,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     SizedBox(height: 15),
 
-                    // Open Member 4's Recipe Ideas page
+                    // Open Recipe Ideas page
                     ElevatedButton(
                       onPressed: () {
                         Navigator.push(
