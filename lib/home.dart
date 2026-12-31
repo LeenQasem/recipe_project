@@ -54,7 +54,6 @@ class _HomePageState extends State<HomePage> {
       return 'In $days days';
     }
   }
-
   // Open Add Food Item page
   void addItem() async {
     var result = await Navigator.push(
@@ -104,30 +103,58 @@ class _HomePageState extends State<HomePage> {
   }
 
   // Reuse the same design for the four statistics cards
-  Widget statisticsCard(String title, int number, Color color) {
+  // Display a statistics card with its number, title and icon
+  Widget statisticsCard(String title, int number, Color color, IconData icon, Color iconColor,) {
     return Expanded(
       child: Container(
         padding: EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '$number',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
-                color: forest,
-              ),
+            // Display the number and icon beside each other
+            Row(
+              children: [
+                // Display the number calculated from Firebase
+                Expanded(
+                  child: Text(
+                    '$number',
+                    style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.bold,
+                      color: forest,
+                    ),
+                  ),
+                ),
+
+                // NEW: Display the icon inside a transparent white circle
+                Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Color(0xB3FFFFFF),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 25,
+                    color: iconColor,
+                  ),
+                ),
+              ],
             ),
-            SizedBox(height: 5),
+            SizedBox(height: 12),
+
+            // Display the statistics card title
             Text(
               title,
               style: TextStyle(
-                fontSize: 17,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
                 color: forest,
               ),
             ),
@@ -136,7 +163,6 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
-
   // Display one food item that needs to be used soon
   Widget expiryCard(Map<String, dynamic> item) {
     int days = item['days'];
@@ -243,7 +269,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     SizedBox(height: 15),
 
-                    // Open Recipe Ideas page
+                    // Open Member 4's Recipe Ideas page
                     ElevatedButton(
                       onPressed: () {
                         Navigator.push(
@@ -495,39 +521,52 @@ class _HomePageState extends State<HomePage> {
               // First row of statistics
               Row(
                 children: [
+                  // Available food items
                   statisticsCard(
                     'In kitchen',
                     available,
                     Color(0xffD7ECDB),
+                    Icons.kitchen_outlined,
+                    Color(0xff286044),
                   ),
                   SizedBox(width: 12),
+
+                  // Expired food and food expiring soon
                   statisticsCard(
                     'Due / expired',
                     dueItems.length,
                     Color(0xffFDE8A9),
+                    Icons.access_time_rounded,
+                    Color(0xff946214),
                   ),
                 ],
               ),
               SizedBox(height: 12),
 
-              // Second row of statistics
+            // Second row of statistics
               Row(
                 children: [
+                  // Food that has been consumed
                   statisticsCard(
                     'Consumed',
                     consumed,
                     Color(0xffECDFF9),
+                    Icons.check_circle_outline_rounded,
+                    Color(0xff76519B),
                   ),
                   SizedBox(width: 12),
+
+                  // Food that has been wasted
                   statisticsCard(
                     'Wasted',
                     wasted,
                     Color(0xffFEDACC),
+                    Icons.delete_outline_rounded,
+                    Color(0xffB44C36),
                   ),
                 ],
               ),
               SizedBox(height: 25),
-
               // Display the items that need to be used first
               Text(
                 'Use these first',
