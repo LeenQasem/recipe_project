@@ -3,8 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'add_food_item.dart';
 import 'item_actions.dart';
+import 'search_filter_sort.dart';
 
-// StatefulWidget because food items, search and filters can change
+// StatefulWidget because the displayed information can change
 class KitchenPage extends StatefulWidget {
   const KitchenPage({super.key});
 
@@ -28,53 +29,10 @@ class _KitchenPageState extends State<KitchenPage> {
   final Color cream = Color(0xffF6F6EE);
   final Color muted = Color(0xff68766D);
 
-  //  Search, filter and sort variables
-  String selectedCategory = 'All categories';
-  String selectedStatus = 'Available';
-  String selectedSort = 'Expiry date';
-  String searchText = '';
+  // NEW: Used to reset search and filters after adding food
+  int resetNumber = 0;
 
-  // Control the search field
-  TextEditingController searchController = TextEditingController();
-
-  // Filters are hidden when Kitchen opens
-  bool showFilters = false;
-
-  // Categories match the Add Food Item page
-  List<String> categories = [
-    'All categories',
-    'Produce',
-    'Dairy',
-    'Protein',
-    'Grains',
-    'Pantry',
-    'Frozen',
-    'Drinks',
-    'Other',
-  ];
-
-  // Available food statuses
-  List<String> statuses = [
-    'Available',
-    'Consumed',
-    'Wasted',
-    'All',
-  ];
-
-  // Available sorting methods
-  List<String> sortingOptions = [
-    'Expiry date',
-    'Name',
-  ];
-
-  @override
-  void dispose() {
-    // Release the search controller when leaving the page
-    searchController.dispose();
-    super.dispose();
-  }
-
-  // Calculate how many days remain before expiry
+  // Calculate the number of days remaining before expiry
   int calculateDays(DateTime expiryDate) {
     DateTime now = DateTime.now();
 
@@ -86,7 +44,7 @@ class _KitchenPageState extends State<KitchenPage> {
       expiryDate.day,
     );
 
-    // Return the difference between the two dates in days
+    // Return the difference between the dates in days
     return expiry.difference(today).inDays;
   }
 
@@ -140,7 +98,7 @@ class _KitchenPageState extends State<KitchenPage> {
     );
   }
 
-  //  Open the Add Food Item page
+  // CREATE: Open the Add Food Item page
   void addItem() async {
     // Wait until the user saves the new food item
     var result = await Navigator.push(
@@ -154,7 +112,7 @@ class _KitchenPageState extends State<KitchenPage> {
     if (!mounted || result == null) return;
 
     try {
-      // Add a new document with an automatically generated ID
+      // Add a document with an automatically generated ID
       await items.add({
         'name': result['name'],
         'nameLower': result['name'].toLowerCase(),
@@ -176,14 +134,16 @@ class _KitchenPageState extends State<KitchenPage> {
 
       if (!mounted) return;
 
-      // Reset search and filters so the new food appears
-      clearFilters();
+      // NEW: Reset Member 3's widget so the new item appears
+      setState(() {
+        resetNumber++;
+      });
     } catch (e) {
       showError('Could not add the food item.');
     }
   }
 
-  // Open the same form with existing food information
+  // UPDATE: Open the same form with existing food information
   void editItem(Map<String, dynamic> item) async {
     var result = await Navigator.push(
       context,
@@ -378,297 +338,20 @@ class _KitchenPageState extends State<KitchenPage> {
     }
   }
 
-  //  Clear only the search when pressing X
-  void clearSearch() {
-    searchController.clear();
-
-    setState(() {
-      searchText = '';
-    });
-  }
-
-  // Reset filters without changing the search
-  void resetFilters() {
-    setState(() {
-      selectedCategory = 'All categories';
-      selectedStatus = 'Available';
-      selectedSort = 'Expiry date';
-    });
-  }
-
-  // Reset everything after adding food or clearing all results
-  void clearFilters() {
-    searchController.clear();
-
-    setState(() {
-      selectedCategory = 'All categories';
-      selectedStatus = 'Available';
-      selectedSort = 'Expiry date';
-      searchText = '';
-      showFilters = false;
-    });
-  }
-
-  // Reuse the same dropdown design three times
-  // title is the label displayed above the dropdown
-  // options contains the available choices
-  // selectedValue is the currently selected option
-  Widget filterDropdown(
-      String title,
-      List<String> options,
-      String selectedValue,
-      ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 16,
-            color: muted,
-          ),
-        ),
-        SizedBox(height: 5),
-        Container(
-          padding: EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: cream,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: DropdownButton<String>(
-            value: selectedValue,
-            isExpanded: true,
-            underline: SizedBox(),
-            icon: Icon(
-              Icons.keyboard_arrow_down,
-              color: forest,
-            ),
-            style: TextStyle(
-              fontFamily: 'Tinos',
-              fontSize: 16,
-              color: forest,
-            ),
-
-            // Create a dropdown item for each option
-            items: [
-              for (String option in options)
-                DropdownMenuItem<String>(
-                  value: option,
-                  child: Text(
-                    option,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-
-            // Update the correct variable depending on the dropdown
-            onChanged: (value) {
-              if (value != null) {
-                setState(() {
-                  if (title == 'Category') {
-                    selectedCategory = value;
-                  } else if (title == 'Status') {
-                    selectedStatus = value;
-                  } else if (title == 'Sort by') {
-                    selectedSort = value;
-                  }
-                });
-              }
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Search, filter and sort inside Kitchen
-  Widget searchAndFilter() {
-    return Column(
-      children: [
-        Row(
-          children: [
-            // Search field takes the remaining width
-            Expanded(
-              child: TextField(
-                controller: searchController,
-                style: TextStyle(
-                  fontSize: 17,
-                  color: forest,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Search food items...',
-                  hintStyle: TextStyle(
-                    fontSize: 16,
-                    color: muted,
-                  ),
-                  filled: true,
-                  fillColor: Colors.white,
-
-                  // Search icon on the left
-                  prefixIcon: Icon(
-                    Icons.search,
-                    color: forest,
-                  ),
-
-                  // Show X only when the search contains text
-                  suffixIcon: searchText.isEmpty
-                      ? null
-                      : IconButton(
-                    onPressed: clearSearch,
-                    icon: Icon(
-                      Icons.close,
-                      color: forest,
-                    ),
-                  ),
-
-                  // Normal search field border
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(30),
-                    borderSide: BorderSide(
-                      color: Color(0xffE6E9DE),
-                    ),
-                  ),
-
-                  // Change the border color while typing
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(30),
-                    borderSide: BorderSide(color: forest),
-                  ),
-                ),
-
-                // Update the displayed food whenever the user types
-                onChanged: (value) {
-                  setState(() {
-                    searchText = value;
-                  });
-                },
-              ),
-            ),
-            SizedBox(width: 10),
-
-            // Show or hide the filtering options
-            ElevatedButton(
-              onPressed: () {
-                // Close the keyboard when pressing the filter button
-                FocusScope.of(context).unfocus();
-
-                setState(() {
-                  // Reverse the boolean value
-                  showFilters = !showFilters;
-                });
-              },
-              style: ElevatedButton.styleFrom(
-                // Change the button color when filters are visible
-                backgroundColor: showFilters
-                    ? Color(0xffCFE69E)
-                    : forest,
-                foregroundColor: showFilters
-                    ? forest
-                    : Colors.white,
-                minimumSize: Size(55, 52),
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(25),
-                ),
-              ),
-              child: Icon(Icons.tune),
-            ),
-          ],
-        ),
-        SizedBox(height: 15),
-
-        // Show the filter container only when requested
-        if (showFilters)
-          Container(
-            margin: EdgeInsets.only(bottom: 15),
-            padding: EdgeInsets.all(15),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: Color(0xffE6E9DE),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Filter title and Reset button
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Filter and sort',
-                      style: TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
-                        color: forest,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: resetFilters,
-                      child: Text(
-                        'Reset',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: forest,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 5),
-
-                // Display Category and Status beside each other
-                Row(
-                  children: [
-                    Expanded(
-                      child: filterDropdown(
-                        'Category',
-                        categories,
-                        selectedCategory,
-                      ),
-                    ),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: filterDropdown(
-                        'Status',
-                        statuses,
-                        selectedStatus,
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 15),
-
-                // Display the sorting dropdown
-                filterDropdown(
-                  'Sort by',
-                  sortingOptions,
-                  selectedSort,
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  //  Filter, search and sort the Firebase food items
-  List<Map<String, dynamic>> filterItems(
+  // NEW: Convert Firebase documents into a normal list of maps
+  List<Map<String, dynamic>> getFoodItems(
       List<QueryDocumentSnapshot<Map<String, dynamic>>> documents,
       ) {
-    // Store the food items matching all conditions
-    List<Map<String, dynamic>> filteredItems = [];
+    List<Map<String, dynamic>> foodItems = [];
 
-    // Check every food document
+    // Read each food document
     for (int i = 0; i < documents.length; i++) {
       Map<String, dynamic> item = documents[i].data();
 
-      // Keep the document ID for editing and deleting
+      // Store the document ID for editing and deleting
       item['id'] = documents[i].id;
 
-      // Skip items with an invalid expiry date
+      // Skip documents with invalid expiry dates
       if (item['expiryDate'] is! Timestamp) {
         continue;
       }
@@ -677,54 +360,14 @@ class _KitchenPageState extends State<KitchenPage> {
       item['expiryDate'] =
           (item['expiryDate'] as Timestamp).toDate();
 
-      // Check whether the category matches
-      bool categoryMatch =
-          selectedCategory == 'All categories' ||
-              item['category'] == selectedCategory;
-
-      // Firebase stores the status in lowercase
-      bool statusMatch =
-          selectedStatus == 'All' ||
-              item['status'] == selectedStatus.toLowerCase();
-
-      // Convert the food name to lowercase
-      String name = item['name'].toString().toLowerCase();
-
-      // Check whether the food name contains the search text
-      // An empty search matches every food name
-      bool searchMatch =
-      name.contains(searchText.trim().toLowerCase());
-
-      // Add the food only if all three conditions are true
-      if (categoryMatch && statusMatch && searchMatch) {
-        filteredItems.add(item);
-      }
+      // Add the food information to the list
+      foodItems.add(item);
     }
 
-    // Sort according to the selected method
-    if (selectedSort == 'Name') {
-      // Sort alphabetically from A to Z
-      filteredItems.sort((a, b) {
-        String first = a['name'].toString().toLowerCase();
-        String second = b['name'].toString().toLowerCase();
-
-        // compareTo compares the two names
-        return first.compareTo(second);
-      });
-    } else {
-      // Sort the earliest expiry date first
-      filteredItems.sort((a, b) {
-        DateTime first = a['expiryDate'];
-        DateTime second = b['expiryDate'];
-
-        return first.compareTo(second);
-      });
-    }
-
-    return filteredItems;
+    return foodItems;
   }
 
-  //  Display one food item inside a card
+  // Display one food item inside a card
   Widget foodCard(Map<String, dynamic> item) {
     // Calculate the remaining days
     int days = calculateDays(item['expiryDate']);
@@ -747,9 +390,7 @@ class _KitchenPageState extends State<KitchenPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: Color(0xffE6E9DE),
-        ),
+        border: Border.all(color: Color(0xffE6E9DE)),
         boxShadow: [
           BoxShadow(
             color: Color(0x10000000),
@@ -837,6 +478,7 @@ class _KitchenPageState extends State<KitchenPage> {
                     child: Text(
                       'Running low',
                       style: TextStyle(
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: Color(0xffA3382A),
                       ),
@@ -914,22 +556,18 @@ class _KitchenPageState extends State<KitchenPage> {
             );
           }
 
-          // Display a loading circle until the data arrives
+          // Wait until Firebase sends the data
           if (!snapshot.hasData) {
             return Center(
               child: CircularProgressIndicator(color: forest),
             );
           }
 
-          // Get all food documents from Firebase
-          var documents = snapshot.data!.docs;
-
-          // Apply search, filtering and sorting
-          List<Map<String, dynamic>> filteredItems =
-          filterItems(documents);
+          // Convert Firebase documents into food items
+          List<Map<String, dynamic>> foodItems =
+          getFoodItems(snapshot.data!.docs);
 
           // Allow the entire Kitchen page to scroll
-          // This helps avoid overflow when filters or keyboard appear
           return ListView(
             padding: EdgeInsets.all(20),
             children: [
@@ -987,59 +625,17 @@ class _KitchenPageState extends State<KitchenPage> {
               ),
               SizedBox(height: 20),
 
-              // Display search, filter and sort inside Kitchen
-              searchAndFilter(),
+              // NEW: Display Member 3's widget inside Kitchen
+              SearchFilterSort(
+                // Changing the key resets the widget after adding food
+                key: ValueKey(resetNumber),
 
-              // Display a message if no food items match
-              if (filteredItems.isEmpty)
-                Padding(
-                  padding: EdgeInsets.only(top: 45),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.kitchen_outlined,
-                        size: 65,
-                        color: forest,
-                      ),
-                      SizedBox(height: 15),
-                      Text(
-                        'No items match',
-                        style: TextStyle(
-                          fontSize: 23,
-                          fontWeight: FontWeight.bold,
-                          color: forest,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'Try another search or filter.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: muted,
-                        ),
-                      ),
+                // Send the food list retrieved from Firebase
+                items: foodItems,
 
-                      // Clear search and reset all filters
-                      TextButton(
-                        onPressed: clearFilters,
-                        child: Text(
-                          'Clear filters',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: forest,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              // Display a card for every matching food item
-              for (int i = 0; i < filteredItems.length; i++)
-                foodCard(filteredItems[i]),
-
+                // Send the function that creates each food card
+                foodCard: foodCard,
+              ),
               SizedBox(height: 15),
             ],
           );
